@@ -1,0 +1,8 @@
+.{
+    .name = .nonrecursive_glob_match,
+    .version = "0.1.0",
+    .fingerprint = 0x8ae90dafc21c5d6a, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", "src", "examples", "test", "README.md", "LICENSE.md" },
+}

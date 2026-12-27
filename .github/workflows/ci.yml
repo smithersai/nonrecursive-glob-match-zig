@@ -1,0 +1,29 @@
+name: Zig
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install ICU and Zig 0.17.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libicu-dev
+          cd "$RUNNER_TEMP"
+          archive=zig-x86_64-linux-0.17.1.tar.xz
+          curl -fsSL --retry 3 "https://ziglang.org/download/0.17.1/$archive" -o "$archive"
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $archive" | sha256sum -c -
+          tar -xf "$archive"
+          echo "$RUNNER_TEMP/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
+      - run: zig fmt --check src test examples build.zig build.zig.zon
+      - run: zig build test example --summary all
+      - run: zig build test -Doptimize=ReleaseSafe --summary all
+      - run: bash test/differential.sh
