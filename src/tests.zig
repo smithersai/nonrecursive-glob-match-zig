@@ -78,3 +78,37 @@ test "documented consumer pattern" {
     try check("+([[:alpha:]])-#01..12#.zig", "April-04.ZIG", .{ .range_mark = '#', .nocase = true }, true);
     try check("+([[:alpha:]])-#01..12#.zig", "April-13.ZIG", .{ .range_mark = '#', .nocase = true }, false);
 }
+
+test "an optional extglob accepts at most one alternative before the suffix" {
+    try check("file?(.spec|.test).zig", "file.zig", .{}, true);
+    try check("file?(.spec|.test).zig", "file.spec.zig", .{}, true);
+    try check("file?(.spec|.test).zig", "file.test.zig", .{}, true);
+    try check("file?(.spec|.test).zig", "file.spec.test.zig", .{}, false);
+}
+
+test "negated classes, escaped brackets and trailing hyphens" {
+    try check("[!a-z]", "A", .{ .nocase = true }, false);
+    try check("[!a-z]", "7", .{ .nocase = true }, true);
+    try check("[^[:graph:]]", " ", .{}, true);
+    try check("[^[:graph:]]", "é", .{}, false);
+    try check("[\\]-]", "]", .{}, true);
+    try check("[\\]-]", "-", .{}, true);
+    try check("[\\]-]", "a", .{}, false);
+    try check("[[]", "[", .{}, true);
+}
+
+test "decomposition counts supplementary characters as one scalar" {
+    try check("é?", "e\u{301}😀", .{ .normalize = .nfd }, true);
+    try check("😀??", "😀ﬁ", .{ .normalize = .nfd }, false);
+    try check("😀??", "😀ﬁ", .{ .normalize = .nfkd }, true);
+    try check("A", "𝐀", .{ .normalize = .nfkd }, true);
+}
+
+fn compileWithAllocator(allocator: std.mem.Allocator) !void {
+    var m = try glob.Matcher.init(allocator, "+([[:alpha:]]|[[:graph:]])-?(é)", .{ .normalize = .nfd });
+    defer m.deinit();
+}
+
+test "matcher compilation propagates allocation failures and cleans up" {
+    try t.checkAllAllocationFailures(a, compileWithAllocator, .{});
+}
