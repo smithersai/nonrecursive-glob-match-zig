@@ -17,6 +17,10 @@ function group(pattern, inputs, opts = {}) {
 const samples = ["","a","b","ab","abc","aa","aaa","aab","abcax","abcay","xy","a.b",".","..","...",".a","a.","x",".x","*.js","a.js","z","|",")","(","?","*","\\","[]","]","[","-","A","é","😀","x😀","ß","ẞ","K","k","İ","ı","ſ","٤","!"," ","_","ー","0","9"];
 const patterns = ["","*","?","**",".*","*.js","*.a","?.*","*.*",".",".?","..","\\*","\\?","\\","[","[]","[]a]","[a-]","[a-z]","[!a-z]","[A-Z]","[z-a]","[z-aA]","[a-c[:digit:]]","[![:graph:]]","[@-Z]","[[:print:]]","[😀-🙏]","@(a|b)","?(a|)b","*(a|b)","+(a|b)","a*a!(y|z)","!(x)","!()","@()","?()","*()","+()","!(!(a))","*(|a|?(b))","*(a|@(ab|c))","@(.*|*)","@(.|..)","+(.)","!(a).a","!(a)*","*!(b)","a!(a)b","!(.|a)","@(a|@(b|c)","a|b","?(","?(a|","@([abc]|*)","!(*.js)","x?","[\\]]"];
 for (const name of ["alnum","alpha","ascii","blank","cntrl","digit","graph","lower","print","punct","space","upper","word","xdigit"]) patterns.push("[[:"+name+":]]");
+// Preserve the published behavior of malformed ranges and mixed POSIX classes.
+for (const pattern of ["@(a|[z-a])","[!a[:graph:]]","[[:graph:][:print:]]"]) {
+  group(pattern,["a","b"," "]);
+}
 for (const pattern of patterns) for (const opts of [{},{dot:true},{nocase:true},{noext:true}]) group(pattern,samples,opts);
 
 for (const normalize of ["NFC","NFD","NFKC","NFKD"]) {

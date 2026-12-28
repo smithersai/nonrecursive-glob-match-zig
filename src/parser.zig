@@ -47,6 +47,8 @@ fn tokenize(a: Allocator, p: []const u21, opts: Options, sets: *std.ArrayList(cl
     var tokens: std.ArrayList(Token) = .empty;
     var opens: std.ArrayList(usize) = .empty;
     const noext = opts.noext or (p.len == 3 and ext(p[0]) and p[0] != '!' and p[1] == '(' and p[2] == ')');
+    // Avoid parsing and normalizing every suffix of a run of unmatched '['.
+    const last_close = std.mem.findScalarLast(u21, p, ']') orelse 0;
     var i: usize = 0;
     while (i < p.len) {
         const c = p[i];
@@ -69,7 +71,7 @@ fn tokenize(a: Allocator, p: []const u21, opts: Options, sets: *std.ArrayList(cl
             i += 1;
             continue;
         }
-        if (c == '[') {
+        if (c == '[' and i < last_close) {
             try sets.ensureUnusedCapacity(a, 1);
             if (try classes.parse(a, p[i..], opts.nocase, opts.normalize)) |parsed| {
                 sets.appendAssumeCapacity(parsed.class);

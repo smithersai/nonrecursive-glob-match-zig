@@ -48,6 +48,7 @@ test "malformed expressions follow the literal and invalid-class rules" {
     try check("@(a|b)", "@(a|b)", .{ .noext = true }, true);
     try check("[z-a]", "z", .{}, false);
     try check("[z-aa]", "a", .{}, true);
+    try check("@(a|[z-a])", "a", .{}, false);
     try check("[", "[", .{}, true);
     try check("\\", "\\", .{}, true);
 }
@@ -91,10 +92,25 @@ test "negated classes, escaped brackets and trailing hyphens" {
     try check("[!a-z]", "7", .{ .nocase = true }, true);
     try check("[^[:graph:]]", " ", .{}, true);
     try check("[^[:graph:]]", "é", .{}, false);
+    try check("[!a[:graph:]]", "b", .{}, true);
+    try check("[[:graph:][:print:]]", " ", .{}, false);
     try check("[\\]-]", "]", .{}, true);
     try check("[\\]-]", "-", .{}, true);
     try check("[\\]-]", "a", .{}, false);
     try check("[[]", "[", .{}, true);
+    try check("[]]", "]", .{}, true);
+    try check("\\[a\\]", "[a]", .{}, true);
+    try check("[ab][[?", "b[[x", .{ .normalize = .nfc }, true);
+}
+
+test "unmatched opening brackets normalize as a single literal run" {
+    const pattern: [256]u8 = @splat('[');
+    var storage: [128 * 1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
+    var m = try glob.Matcher.init(fixed.allocator(), &pattern, .{ .normalize = .nfc });
+    defer m.deinit();
+    try t.expect(try m.matches(a, &pattern));
+    try t.expect(try m.matchesUnchecked(a, &pattern));
 }
 
 test "decomposition counts supplementary characters as one scalar" {
