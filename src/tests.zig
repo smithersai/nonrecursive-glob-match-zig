@@ -112,3 +112,101 @@ fn compileWithAllocator(allocator: std.mem.Allocator) !void {
 test "matcher compilation propagates allocation failures and cleans up" {
     try t.checkAllAllocationFailures(a, compileWithAllocator, .{});
 }
+
+test "a negative group charges the complete span table in scalar units" {
+    // Three graph nodes (accept, literal, negative), three input offsets,
+    // and one 3x3 table of excluded spans. The emoji occupies one scalar.
+    var small = try glob.Matcher.init(a, "!(a)", .{ .max_states = 17 });
+    defer small.deinit();
+    try t.expectError(error.MatchLimit, small.matches(a, "😀a"));
+    try t.expect(try small.matches(a, "😀"));
+    try check("!(a)", "😀a", .{ .max_states = 18 }, true);
+}
+
+// A small grammar with direct predicates for each possible substring.
+// 'X' stands for a single supplementary scalar, so byte counts cannot
+// accidentally stand in for codepoint counts.
+const atoms = [_][]const u8{ "a", "?", "*", "[ab]", "+(a|b)", "*(ab)", "!(a|?b)", "!(!(a|b))", "@(aa|😀)", "?(ab)" };
+
+fn accepts(atom: u8, s: []const u8) bool {
+    const equal = std.mem.eql;
+    return switch (atom) {
+        0 => equal(u8, s, "a"),
+        1 => s.len == 1,
+        2 => true,
+        3, 7 => s.len == 1 and s[0] != 'X',
+        4 => s.len > 0 and std.mem.findScalar(u8, s, 'X') == null,
+        5 => blk: {
+            if (s.len % 2 != 0) break :blk false;
+            for (s, 0..) |c, i| if (c != "ab"[i % 2]) break :blk false;
+            break :blk true;
+        },
+        6 => !equal(u8, s, "a") and !(s.len == 2 and s[1] == 'b'),
+        8 => equal(u8, s, "aa") or equal(u8, s, "X"),
+        9 => s.len == 0 or equal(u8, s, "ab"),
+        else => unreachable,
+    };
+}
+
+fn checkSpans(pattern: []const u8, text: []const u8) !void {
+    var buf: [128]u8 = undefined;
+    var source = std.Io.Writer.fixed(&buf);
+    var ends: [17]bool = @splat(false);
+    ends[0] = true;
+    for (pattern) |atom| {
+        try source.writeAll(atoms[atom]);
+        var next: [17]bool = @splat(false);
+        for (0..text.len + 1) |start| {
+            if (!ends[start]) continue;
+            for (start..text.len + 1) |end| {
+                if (accepts(atom, text[start..end])) next[end] = true;
+            }
+        }
+        ends = next;
+    }
+    var bytes: [64]u8 = undefined;
+    var input = std.Io.Writer.fixed(&bytes);
+    for (text) |c| {
+        if (c == 'X') try input.writeAll("😀") else try input.writeByte(c);
+    }
+
+    var storage: [65536]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
+    const alloc = fixed.allocator();
+    var m = try glob.Matcher.init(alloc, source.buffered(), .{});
+    defer m.deinit();
+    @memset(&buf, 0); // the compiled matcher must own the pattern
+    try t.expectEqual(ends[text.len], try m.matches(alloc, input.buffered()));
+    try t.expectEqual(ends[text.len], try m.matchesUnchecked(alloc, input.buffered()));
+}
+
+test "every pair of atoms on all ternary words through length four agrees with span composition" {
+    for (0..atoms.len) |i| {
+        for (0..atoms.len) |j| {
+            for (0..121) |word| {
+                var text: [4]u8 = undefined;
+                var len: usize = 0;
+                var n = word;
+                while (n != 0) : (n = (n - 1) / 3) {
+                    text[len] = "abX"[(n - 1) % 3];
+                    len += 1;
+                }
+                try checkSpans(&.{ @intCast(i), @intCast(j) }, text[0..len]);
+            }
+        }
+    }
+}
+
+fn fuzzSpans(_: void, smith: *t.Smith) !void {
+    var p: [8]u8 = undefined;
+    var s: [16]u8 = undefined;
+    const pattern = p[0..smith.slice(&p)];
+    const text = s[0..smith.slice(&s)];
+    for (pattern) |*atom| atom.* %= atoms.len;
+    for (text) |*c| c.* = "abX"[c.* % 3];
+    try checkSpans(pattern, text);
+}
+
+test "fuzz extglob complements and repetition against scalar span composition" {
+    try t.fuzz({}, fuzzSpans, .{});
+}

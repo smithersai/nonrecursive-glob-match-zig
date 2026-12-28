@@ -47,3 +47,26 @@ pub fn normalize(a: Allocator, input: []const u21, form: Form) ![]const u21 {
     }
     return out.items;
 }
+
+test "ICU rejects a missing normalization form without writing to the buffer" {
+    // normalize() bypasses the C shim for .none. A direct call cannot
+    // silently select one of the four normalization algorithms instead.
+    const input = [_]u16{ 'e', 0x301 };
+    var output = [_]u16{ 0xaaaa, 0xbbbb };
+    try std.testing.expectEqual(-1, glob_normalize(.none, &input, input.len, &output, output.len));
+    try std.testing.expectEqualSlices(u16, &.{ 0xaaaa, 0xbbbb }, &output);
+    try std.testing.expectEqual(1, glob_normalize(.nfc, &input, input.len, &output, output.len));
+    try std.testing.expectEqual(0xe9, output[0]);
+}
+
+test "a malformed ICU pattern leaves the existing set reusable" {
+    const set = glob_set() orelse return error.UnicodeFailure;
+    defer glob_free(set);
+    glob_add(set, 'z', 'z');
+    try std.testing.expectEqual(0, glob_property(set, "[a-"));
+    try std.testing.expect(glob_has(set, 'z') != 0);
+    try std.testing.expectEqual(0, glob_has(set, 'a'));
+    try std.testing.expectEqual(1, glob_property(set, "[a-c]"));
+    try std.testing.expect(glob_has(set, 'b') != 0);
+    try std.testing.expect(glob_has(set, 'z') != 0);
+}
