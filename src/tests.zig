@@ -103,6 +103,15 @@ test "negated classes, escaped brackets and trailing hyphens" {
     try check("[ab][[?", "b[[x", .{ .normalize = .nfc }, true);
 }
 
+test "a quoted close does not terminate a character class" {
+    try check("[a\\]", "[a]", .{}, true);
+    try check("[a\\]", "a", .{}, false);
+    try check("[a\\]", "]", .{}, false);
+    try check("[a\\]]", "]", .{}, true);
+    try check("[a\\]]", "a", .{}, true);
+    try check("[a\\]]", "[a]", .{}, false);
+}
+
 test "unmatched opening brackets normalize as a single literal run" {
     const pattern: [256]u8 = @splat('[');
     var storage: [128 * 1024]u8 = undefined;

@@ -33,6 +33,13 @@ for (const pattern of ["#-05..3#","#9..1#","x#02..9#","\\#0..2#","#1..1000000000
   group(pattern,["","0","1","01","00","-0","000","003","02","03","7","8","9","10","-01","-05","-1","-2","-02","x02","x07","10000000000","10000000001","#","1a","0x",pattern],{rangeMark:"#"});
 }
 
+// The escaped bracket is data. Only a later unescaped bracket can close the class.
+for (const pattern of ["[a\\]", "[a\\]]"]) {
+  for (const opts of [{}, {nocase:true}, {normalize:"NFC"}]) {
+    group(pattern, ["a", "A", "]", "[a]", "[A]", "[a\\]"], opts);
+  }
+}
+
 // Fixed seed makes every failure reproducible.
 let seed = 0x5eed;
 function pick(items) {
