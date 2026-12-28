@@ -20,4 +20,16 @@ pub fn build(b: *std.Build) void {
     }) });
     b.step("example", "Run the example").dependOn(&b.addRunArtifact(exe).step);
     b.getInstallStep().dependOn(&exe.step);
+
+    const lean = b.addSystemCommand(&.{ "lean", "-DwarningAsError=true", "--run" });
+    lean.addFileArg(b.path("test/Spans.lean"));
+    const model = b.createModule(.{
+        .root_source_file = b.path("test/model.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    model.addImport("glob", mod);
+    model.addAnonymousImport("model_cases", .{ .root_source_file = lean.captureStdOut(.{}) });
+    const check = b.addTest(.{ .root_module = model });
+    b.step("test-model", "Compare negative extglobs with the Lean model").dependOn(&b.addRunArtifact(check).step);
 }

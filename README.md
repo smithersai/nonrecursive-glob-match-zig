@@ -80,6 +80,8 @@ pattern parsing, ICU allocation or input decoding.
 
 The unit tests check every ordered pair of ten pattern fragments on all 121 words of up to four scalars over `a`, `b` and `😀`. An independent model tries every split of the word. Run `zig build test --fuzz=100K -Doptimize=ReleaseSafe` for longer compositions. The suite also calls the ICU bridge directly to verify failure and reuse after an invalid request. Zig 0.17.1 and Clang emit incompatible coverage tables. The fuzz run instruments the Zig code and links the same ICU bridge as a separate static library. Check the fuzzing report for a positive run count.
 
+With Lean 4.35.0 on the path, `zig build test-model` checks [the span model](test/Spans.lean) and compares 9,828 cases of nested negative groups with Zig. The proofs show that distinct table entries have distinct in-bounds indices and that complementing an unrestricted row twice recovers every valid endpoint. They assume the checked table size fits in memory. Dot restrictions and normalization are outside this model.
+
 Run `bash test/differential.sh` to compare checked and unchecked matches
 with the published JavaScript implementation. The script verifies the
 npm tarball against the SHA-512 integrity pinned by
